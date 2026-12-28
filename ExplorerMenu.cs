@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace Gooya;
@@ -24,6 +26,9 @@ public static class ExplorerMenu
         }
     }
 
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
+
     public static void Set(bool on)
     {
         foreach (var extension in Extensions)
@@ -31,9 +36,11 @@ public static class ExplorerMenu
             if (!on) { Registry.CurrentUser.DeleteSubKeyTree(Key(extension), false); continue; }
             using var verb = Registry.CurrentUser.CreateSubKey(Key(extension));
             verb.SetValue("MUIVerb", "Transcript with Gooya");
-            verb.SetValue("Icon", $"\"{Environment.ProcessPath}\",0");
+            // the .ico itself, unquoted: Explorer reads that most reliably
+            verb.SetValue("Icon", Path.Combine(AppContext.BaseDirectory, "assets", "gooya.ico"));
             using var command = verb.CreateSubKey("command");
             command.SetValue("", $"\"{Environment.ProcessPath}\" --file \"%1\"");
         }
+        SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);   // associations changed: reload menu icons
     }
 }
