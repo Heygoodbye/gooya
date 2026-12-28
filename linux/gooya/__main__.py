@@ -170,6 +170,7 @@ class Daemon:
                              hide_after=500 if heard else 1200)
 
     def on_error(self, rid, message):
+        print("gooya:", message, file=sys.stderr, flush=True)
         with self.lock:
             self.listening = False
             self._stop_microphone()
@@ -229,6 +230,7 @@ def main():
     commands.add_parser("lang", help="set or cycle the language").add_argument(
         "value", nargs="?", choices=["fa", "en", "auto"])
     commands.add_parser("quit", help="stop the daemon")
+    commands.add_parser("doctor", help="test microphone, recognition and typing tools")
     files = commands.add_parser("transcribe", help="video / audio files to .txt")
     files.add_argument("files", nargs="+")
     files.add_argument("--lang", default="auto", choices=["fa", "en", "auto"])
@@ -237,6 +239,9 @@ def main():
     if args.command == "transcribe":
         from . import transcribe
         return transcribe.command(args.files, args.lang)
+    if args.command == "doctor":
+        from . import doctor
+        return doctor.run()
     if args.command in (None, "daemon"):
         return Daemon().serve()
 

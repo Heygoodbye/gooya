@@ -39,16 +39,25 @@ def notify(title, body, replace=False):
     subprocess.Popen(command + [title, body])
 
 
+def record_command():
+    """A command that writes raw 16 kHz mono signed 16-bit little-endian samples to stdout."""
+    if shutil.which("parec"):
+        return ["parec", "--raw", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=60"]
+    if shutil.which("pw-record"):
+        command = ["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16"]
+        # PipeWire 1.4+ writes a big-endian .au stream to "-" unless told --raw; older ones have no such option
+        help_text = subprocess.run(["pw-record", "--help"], capture_output=True, text=True).stdout
+        if "--raw" in help_text:
+            command.append("--raw")
+        return command + ["-"]
+    raise RuntimeError("Install libpulse (parec) or pipewire (pw-record)")
+
+
 class Microphone:
-    """16 kHz mono from PipeWire (pw-record) or PulseAudio (parec)."""
+    """16 kHz mono from PulseAudio / PipeWire."""
 
     def __init__(self, on_audio, on_closed):
-        if shutil.which("pw-record"):
-            command = ["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16", "-"]
-        elif shutil.which("parec"):
-            command = ["parec", f"--rate={RATE}", "--channels=1", "--format=s16le", "--latency-msec=60"]
-        else:
-            raise RuntimeError("Install pipewire (pw-record) or libpulse (parec)")
+        command = record_command()
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         threading.Thread(target=self._read, args=(on_audio, on_closed), daemon=True).start()
 

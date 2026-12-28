@@ -6,11 +6,9 @@ pkgdesc="Offline Persian/English voice typing and file transcription (TinyASR)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/Heygoodbye/gooya"
 license=('GPL-3.0-or-later')
-depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'gtk4-layer-shell' 'ffmpeg' 'libnotify')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'gtk4-layer-shell' 'ffmpeg' 'libnotify' 'libpulse')
 makedepends=('git' 'python-pip')
-optdepends=('pipewire: microphone (pw-record)'
-            'libpulse: microphone without PipeWire (parec)'
-            'wtype: typing on Hyprland, Sway and other wlroots compositors'
+optdepends=('wtype: typing on Hyprland, Sway and other wlroots compositors'
             'wl-clipboard: pasting on GNOME and KDE (Wayland)'
             'ydotool: pasting on GNOME and KDE (Wayland)'
             'xdotool: typing on X11'
