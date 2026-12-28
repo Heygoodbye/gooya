@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Gooya Transcript
+Name[fa]=گویا
+Comment=Transcript video and audio files to text
+Exec=gooya transcribe %F
+Icon=gooya
+Terminal=false
+Categories=AudioVideo;Utility;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;audio/mpeg;audio/mp4;audio/x-wav;audio/ogg;audio/flac;audio/aac;

@@ -21,6 +21,9 @@
 روشن و خاموش کردن این گزینه: منوی آیکون کنار ساعت، یا `Gooya.exe --register` / `--unregister`.
 اگر `ffmpeg` نصب باشد همه‌ی فرمت‌ها خوانده می‌شوند؛ وگرنه فقط فرمت‌هایی که خود ویندوز می‌شناسد.
 
+## لینوکس (Arch)
+نسخه‌ی آزمایشی لینوکس در پوشه‌ی [`linux`](linux/README.md) است: `cd linux && makepkg -si`.
+
 ## ساخت
 `dotnet publish -c Release -o "$env:USERPROFILE\Documents\Gooya\app"` (نیاز به ‎.NET 8 SDK)
 

@@ -1,0 +1,46 @@
+# Arch Linux package for Gooya.  Build and install:  makepkg -si
+pkgname=gooya-git
+pkgver=r1
+pkgrel=1
+pkgdesc="Offline Persian/English voice typing and file transcription (TinyASR)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Heygoodbye/gooya"
+license=('GPL-3.0-or-later')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'gtk4-layer-shell' 'ffmpeg' 'libnotify')
+makedepends=('git' 'python-pip')
+optdepends=('pipewire: microphone (pw-record)'
+            'libpulse: microphone without PipeWire (parec)'
+            'wtype: typing on Hyprland, Sway and other wlroots compositors'
+            'wl-clipboard: pasting on GNOME and KDE (Wayland)'
+            'ydotool: pasting on GNOME and KDE (Wayland)'
+            'xdotool: typing on X11'
+            'python-nautilus: right-click menu in GNOME Files')
+provides=('gooya')
+conflicts=('gooya')
+options=('!strip')
+source=("gooya::git+${url}.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd gooya
+  printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+package() {
+  cd gooya
+  local lib="$pkgdir/usr/lib/gooya"
+
+  install -d "$lib/gooya" "$lib/assets"
+  install -m644 linux/gooya/*.py "$lib/gooya/"
+  install -m644 assets/{tinyasr.wasm,*.gz,logo.png} "$lib/assets/"
+  # the WebAssembly runtime is not in the official repositories: bundle it from PyPI
+  python -m pip install --no-compile --no-deps --target "$lib/vendor" wasmtime
+
+  install -Dm755 linux/data/gooya.sh "$pkgdir/usr/bin/gooya"
+  install -Dm644 assets/logo.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/gooya.png"
+  install -Dm644 linux/data/gooya.desktop "$pkgdir/usr/share/applications/gooya.desktop"
+  install -Dm644 linux/data/gooya-autostart.desktop "$pkgdir/etc/xdg/autostart/gooya.desktop"
+  # KDE only runs service menus that are executable
+  install -Dm755 linux/data/dolphin.desktop "$pkgdir/usr/share/kio/servicemenus/gooya.desktop"
+  install -Dm644 linux/data/nautilus.py "$pkgdir/usr/share/nautilus-python/extensions/gooya.py"
+}

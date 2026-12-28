@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Gooya (background)
+Exec=gooya daemon
+Icon=gooya
+Terminal=false
+NoDisplay=true
