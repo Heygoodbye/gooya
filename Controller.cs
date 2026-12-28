@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text.Json;
 using System.Windows.Forms;
@@ -96,7 +95,7 @@ public sealed class Controller : IDisposable
         _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); _overlay.Disappear(); };
         _silenceTimer.Tick += (_, _) => Stop();
 
-        _tray.Icon = MicIcon();
+        _tray.Icon = AppIcon();
         _tray.Visible = true;
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) { if (_listening) Stop(); else Start(); } };
         BuildMenu();
@@ -275,6 +274,13 @@ public sealed class Controller : IDisposable
             }) { Checked = on });
         }
 
+        bool inMenu = ExplorerMenu.IsOn;
+        menu.Items.Add(new ToolStripMenuItem("Transcript with Gooya در راست‌کلیک فایل‌ها", null, (_, _) =>
+        {
+            ExplorerMenu.Set(!inMenu);
+            BuildMenu();
+        }) { Checked = inMenu });
+
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("خروج", null, (_, _) => System.Windows.Application.Current.Shutdown());
 
@@ -284,23 +290,8 @@ public sealed class Controller : IDisposable
         _tray.Text = $"گویا · {Label(_settings.Language)} · {_hotkeys.Talk}";
     }
 
-    private static Icon MicIcon()
-    {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var back = new SolidBrush(Color.FromArgb(99, 102, 241));
-            g.FillEllipse(back, 0, 0, 31, 31);
-            using var pen = new Pen(Color.White, 2.5f);
-            g.FillEllipse(Brushes.White, 12, 6, 8, 8);
-            g.FillRectangle(Brushes.White, 12, 10, 8, 6);
-            g.FillEllipse(Brushes.White, 12, 12, 8, 8);
-            g.DrawArc(pen, 9, 9, 14, 15, 0, 180);
-            g.DrawLine(pen, 16, 24, 16, 27);
-        }
-        return Icon.FromHandle(bmp.GetHicon());
-    }
+    private static Icon AppIcon() =>
+        new(Path.Combine(AppContext.BaseDirectory, "assets", "gooya.ico"), SystemInformation.SmallIconSize);
 
     public void Dispose()
     {

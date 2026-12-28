@@ -124,6 +124,15 @@ public sealed class Engine : IDisposable
     public string Transcribe(string lang, float[] pcm)
     {
         if (pcm.Length == 0) return "";
+        using var job = StartFile(lang);
+        var pieces = job.Push(pcm);
+        pieces.AddRange(job.Finish());
+        return string.Join(' ', pieces.ConvertAll(x => x.Text));
+    }
+
+    /// <summary>A long recording, fed in pieces; memory stays flat however long it is.</summary>
+    public FileJob StartFile(string lang)
+    {
         int model = Model(lang);
         var code = Encoding.UTF8.GetBytes(lang + "\0");
         int l = Put(code), err = Call("tinyasr_alloc", 512);
@@ -132,25 +141,50 @@ public sealed class Engine : IDisposable
         string reason = Text(err);
         Free(l, code.Length); Free(err, 512);
         if (f == 0) throw new InvalidOperationException(reason);
-        try
+        return new FileJob(this, f);
+    }
+
+    public sealed class FileJob : IDisposable
+    {
+        private readonly Engine _e;
+        private int _f;
+
+        internal FileJob(Engine e, int f) { _e = e; _f = f; }
+
+        public List<Piece> Push(float[] pcm)
         {
-            var text = new StringBuilder();
-            WithPcm(pcm, p => { Invoke("tinyasr_file_push", f, p, pcm.Length); return 0; });
-            Invoke("tinyasr_file_finish", f);
-            for (int json; (json = Call("tinyasr_file_next", f)) != 0;)
+            _e.WithPcm(pcm, p => { _e.Invoke("tinyasr_file_push", _f, p, pcm.Length); return 0; });
+            return Ready();
+        }
+
+        public List<Piece> Finish()
+        {
+            _e.Invoke("tinyasr_file_finish", _f);
+            return Ready();
+        }
+
+        private List<Piece> Ready()
+        {
+            var pieces = new List<Piece>();
+            for (int json; (json = _e.Call("tinyasr_file_next", _f)) != 0;)
             {
-                using var doc = JsonDocument.Parse(Text(json));
+                using var doc = JsonDocument.Parse(_e.Text(json));
                 foreach (var piece in doc.RootElement.EnumerateArray())
                 {
-                    string word = piece.GetProperty("text").GetString()?.Trim() ?? "";
-                    if (word.Length == 0) continue;
-                    if (text.Length > 0) text.Append(' ');
-                    text.Append(word);
+                    string text = piece.GetProperty("text").GetString()?.Trim() ?? "";
+                    if (text.Length > 0)
+                        pieces.Add(new Piece(text, piece.GetProperty("start").GetDouble(), piece.GetProperty("end").GetDouble()));
                 }
             }
-            return text.ToString();
+            return pieces;
         }
-        finally { Invoke("tinyasr_file_free", f); }
+
+        public void Dispose()
+        {
+            if (_f == 0) return;
+            _e.Invoke("tinyasr_file_free", _f);
+            _f = 0;
+        }
     }
 
     public void Dispose()

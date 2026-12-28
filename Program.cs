@@ -15,6 +15,18 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // "Transcript with Gooya" from the right-click menu (--quit: close the window when done)
+        if (args.Length >= 2 && args[0] == "--file")
+        {
+            var window = new FileWindow(args[1], args.Length > 2 && args[2] == "--quit");
+            if (args.Length == 4 && args[2] == "--snapshot") window.SnapshotTo = args[3];   // diagnostics
+            return new System.Windows.Application().Run(window);
+        }
+        if (args.Length == 1 && args[0] is "--register" or "--unregister")
+        {
+            ExplorerMenu.Set(args[0] == "--register");
+            return 0;
+        }
         // diagnostics: Gooya.exe --transcribe in.wav fa|en|auto out.txt
         if (args.Length == 4 && args[0] == "--transcribe") return Transcribe(args[1], args[2], args[3]);
         // diagnostics: Gooya.exe --stream in.wav fa|en|auto out.txt   (the live pipeline, in real time)
