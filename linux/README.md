@@ -73,7 +73,7 @@ gooya transcribe video.mp4 --lang fa
 
 ## بقیه‌ی توزیع‌ها
 
-`python-gobject`، `gtk4`، `gtk4-layer-shell`، `ffmpeg` و `libnotify` را از مخزن توزیع نصب کن، بعد داخل ریپو:
+`python-gobject`، `python-cairo` (در Debian/Ubuntu: `python3-gi-cairo`)، `gtk4`، `gtk4-layer-shell`، `ffmpeg` و `libnotify` را از مخزن توزیع نصب کن، بعد داخل ریپو:
 
 ```bash
 python -m venv --system-site-packages ~/.local/share/gooya-venv

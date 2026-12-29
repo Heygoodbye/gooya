@@ -22,6 +22,7 @@ def create(on_chip, on_stop):
     try:
         # must be loaded before libwayland-client, i.e. before GTK
         ctypes.CDLL("libgtk4-layer-shell.so", mode=ctypes.RTLD_GLOBAL)
+        import cairo
         import gi
         gi.require_version("Gtk", "4.0")
         gi.require_version("Gdk", "4.0")
@@ -31,12 +32,15 @@ def create(on_chip, on_stop):
         return None
     if not Gtk.init_check() or not Gtk4LayerShell.is_supported():
         return None
-    return Overlay(Gdk, GLib, Gtk, Gtk4LayerShell, Pango, on_chip, on_stop)
+    try:
+        return Overlay(cairo, Gdk, GLib, Gtk, Gtk4LayerShell, Pango, on_chip, on_stop)
+    except TypeError:   # python-gobject without cairo support
+        return None
 
 
 class Overlay:
-    def __init__(self, Gdk, GLib, Gtk, LayerShell, Pango, on_chip, on_stop):
-        self.GLib, self.LayerShell, self.Gdk, self.Gtk = GLib, LayerShell, Gdk, Gtk
+    def __init__(self, cairo, Gdk, GLib, Gtk, LayerShell, Pango, on_chip, on_stop):
+        self.cairo, self.GLib, self.Gtk = cairo, GLib, Gtk
         provider = Gtk.CssProvider()
         provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_display(
@@ -46,7 +50,11 @@ class Overlay:
         LayerShell.init_for_window(window)
         LayerShell.set_namespace(window, "gooya")
         LayerShell.set_layer(window, LayerShell.Layer.OVERLAY)
-        LayerShell.set_anchor(window, LayerShell.Edge.BOTTOM, True)
+        # The window covers the screen (minus panels) and never moves or resizes: compositors animate
+        # that, which made dragging jump. Only the pill inside moves, and only the pill takes clicks.
+        for edge in (LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT, LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM):
+            LayerShell.set_anchor(window, edge, True)
+        window.set_decorated(False)   # otherwise GTK sets an input region of its own
         LayerShell.set_keyboard_mode(window, LayerShell.KeyboardMode.NONE)
 
         row = Gtk.Box(spacing=14)
@@ -67,18 +75,22 @@ class Overlay:
             row.append(child)
         window.set_child(row)
         self.row = row
+        row.set_halign(Gtk.Align.START)
+        row.set_valign(Gtk.Align.START)
         row.set_direction(Gtk.TextDirection.LTR)   # so that "start" means left, whatever the locale
 
-        # Drag the pill to move it; [center x, distance from the bottom] is remembered. The gesture is on
-        # the window: while dragging the window covers the screen and only the pill moves inside it.
+        # drag the pill to move it; [center x, distance from the bottom] is remembered
         self.spot = load_setting("position")
         self.dragging = False
-        self.grab = (0, 0)   # where on the pill it was taken
+        self.grabbed = None   # the pill's [left, top] when the pointer went down
         drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self._drag_begin)
         drag.connect("drag-update", self._drag)
         drag.connect("drag-end", self._drag_end)
         drag.connect("cancel", self._drag_end)
         window.add_controller(drag)
+        window.realize()
+        self._take_clicks(None)
 
         self.level = self.shown = self.phase = self.position = 0.0
         self.target, self.busy, self.timer, self.hide_timer = 0.0, False, 0, 0
@@ -104,77 +116,68 @@ class Overlay:
         self.GLib.idle_add(self._hide)
 
     # ---- GTK thread ----
-    def _screen(self):
-        """(width, height) of the monitor the pill is on."""
-        display = self.Gdk.Display.get_default()
-        surface = self.window.get_surface()
-        monitor = (surface and display.get_monitor_at_surface(surface)) or display.get_monitors().get_item(0)
-        area = monitor.get_geometry()
-        return area.width, area.height
+    def _take_clicks(self, rect):
+        """Only rect (left, top, width, height) receives the pointer; None: clicks all pass through."""
+        region = self.cairo.Region()
+        if rect:
+            region = self.cairo.Region(self.cairo.RectangleInt(*(int(v) for v in rect)))
+        self.window.get_surface().set_input_region(region)
 
-    def _cover_screen(self, on):
-        """Anchored to all four edges the window stops moving, so pointer coordinates are absolute."""
-        layer = self.LayerShell
-        for edge in (layer.Edge.LEFT, layer.Edge.RIGHT, layer.Edge.TOP, layer.Edge.BOTTOM):
-            layer.set_anchor(self.window, edge, on or edge == layer.Edge.BOTTOM)
-            layer.set_margin(self.window, edge, 0)
-        for child, align in ((self.row.set_halign, self.Gtk.Align.START), (self.row.set_valign, self.Gtk.Align.START)):
-            child(align if on else self.Gtk.Align.FILL)
-        if not on:
-            self.row.set_margin_start(0)
-            self.row.set_margin_top(0)
-            self.window.set_default_size(1, 1)   # shrink back to the pill
+    def _pill(self):
+        """(left, top, width, height) of the pill, or None before the first layout."""
+        found, bounds = self.row.compute_bounds(self.window)
+        if not found or bounds.get_width() < 1:
+            return None
+        return bounds.get_x(), bounds.get_y(), bounds.get_width(), bounds.get_height()
+
+    def _move(self, left, top):
+        self.row.set_margin_start(max(0, int(left)))
+        self.row.set_margin_top(max(0, int(top)))
+
+    def _drag_begin(self, *args):
+        self.grabbed = [self.row.get_margin_start(), self.row.get_margin_top()]
 
     def _drag(self, gesture, dx, dy):
-        found, x, y = gesture.get_start_point()
-        if not found:
+        pill = self._pill()
+        if not pill or not self.grabbed:
             return
         if not self.dragging:
             if abs(dx) + abs(dy) < 6:
                 return   # still a click
             self.dragging = True
             gesture.set_state(self.Gtk.EventSequenceState.CLAIMED)   # no click on release
-            self.grab = (x, y)   # the window is still just the pill
-            self._cover_screen(True)
-            return
-        screen_width = self._screen()[0]
         width, height = self.window.get_width(), self.window.get_height()
-        own_width, own_height = self.row.get_width(), self.row.get_height()
-        if width < screen_width * 0.8 or height <= own_height * 2:
-            return   # the compositor has not resized the window yet
-        # an absolute position, not a step: a late event is simply corrected by the next one
-        left = max(0, min(width - own_width, x + dx - self.grab[0]))
-        top = max(0, min(height - own_height, y + dy - self.grab[1]))
-        self.row.set_margin_start(int(left))
-        self.row.set_margin_top(int(top))
+        own_width, own_height = pill[2], pill[3]
+        left = max(0, min(width - own_width, self.grabbed[0] + dx))
+        top = max(0, min(height - own_height, self.grabbed[1] + dy))
+        self._move(left, top)
+        self._take_clicks((left, top, own_width, own_height))
         self.spot = [int(left + own_width / 2), int(height - top - own_height)]
 
     def _drag_end(self, *args):
         if self.dragging:
             self.dragging = False
-            self._cover_screen(False)
             if self.spot:
                 save_setting("position", self.spot)
 
     def _reset_position(self):
         self.spot = None
         save_setting("position", None)
-        self.LayerShell.set_anchor(self.window, self.LayerShell.Edge.LEFT, False)
-        self.LayerShell.set_margin(self.window, self.LayerShell.Edge.LEFT, 0)
         return False
 
     def _place(self):
-        rest = 32
-        if self.spot:
-            # keep a spot saved on a larger monitor, or off screen by an older version, inside this one
-            screen_width, screen_height = self._screen()
-            own_width, own_height = self.window.get_width(), self.window.get_height()
-            left = max(0, min(screen_width - own_width, self.spot[0] - own_width // 2))
-            rest = max(0, min(screen_height - own_height, self.spot[1]))
-            self.LayerShell.set_anchor(self.window, self.LayerShell.Edge.LEFT, True)
-            self.LayerShell.set_margin(self.window, self.LayerShell.Edge.LEFT, int(left))
-        # slides up into place
-        self.LayerShell.set_margin(self.window, self.LayerShell.Edge.BOTTOM, int(rest - 62 * (1 - self.position)))
+        pill = self._pill()
+        width, height = self.window.get_width(), self.window.get_height()
+        if not pill or width < 1:
+            self._take_clicks(None)
+            return
+        own_width, own_height = pill[2], pill[3]
+        x, rest = self.spot or (width // 2, 32)
+        # also keeps a spot saved on a larger monitor inside this one
+        left = max(0, min(width - own_width, x - own_width / 2))
+        top = height - own_height - max(0, min(height - own_height, rest))
+        self._move(left, top + min(rest, 62 * (1 - self.position)))   # slides up into place, staying on screen
+        self._take_clicks(pill)
 
     def _show(self, text, lang, busy, hide_after):
         self.label.set_text(text)
@@ -185,7 +188,9 @@ class Overlay:
             self.hide_timer = 0
         if hide_after:
             self.hide_timer = self.GLib.timeout_add(hide_after, self._expired)
-        self.window.set_visible(True)
+        if not self.window.get_visible():
+            self._take_clicks(None)   # until the pill has its place
+            self.window.set_visible(True)
         if not self.timer:
             self.timer = self.GLib.timeout_add(16, self._tick)
         return False
