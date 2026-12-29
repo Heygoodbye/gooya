@@ -22,7 +22,7 @@
 اگر `ffmpeg` نصب باشد همه‌ی فرمت‌ها خوانده می‌شوند؛ وگرنه فقط فرمت‌هایی که خود ویندوز می‌شناسد.
 
 ## لینوکس (Arch)
-نسخه‌ی آزمایشی لینوکس در پوشه‌ی [`linux`](linux/README.md) است: `cd linux && makepkg -si`.
+نسخه‌ی لینوکس در پوشه‌ی [`linux`](linux/README.md) است (تست‌شده روی Arch با Omarchy، بدون مشکل): `cd linux && makepkg -si`.
 
 ## ساخت
 `dotnet publish -c Release -o "$env:USERPROFILE\Documents\Gooya\app"` (نیاز به ‎.NET 8 SDK)
