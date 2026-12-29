@@ -18,16 +18,35 @@ if not LOGO.is_file():
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "gooya" / "settings.json"
 
 
-def load_language() -> str:
+def _settings() -> dict:
     try:
-        return json.loads(CONFIG.read_text())["language"]
-    except (OSError, ValueError, KeyError):
-        return "fa"
+        data = json.loads(CONFIG.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_setting(key, default=None):
+    return _settings().get(key, default)
+
+
+def save_setting(key, value):
+    """Keeps the other settings; None removes the key."""
+    data = _settings()
+    if value is None:
+        data.pop(key, None)
+    else:
+        data[key] = value
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps(data))
+
+
+def load_language() -> str:
+    return load_setting("language", "fa")
 
 
 def save_language(lang: str):
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps({"language": lang}))
+    save_setting("language", lang)
 
 
 def notify(title, body, replace=False):

@@ -56,6 +56,8 @@ class Daemon:
                     self.set_language(args[0])
                 else:
                     self.cycle_language()
+            elif name == "reset-position":
+                self.ui.reset_position()
             elif name == "quit":
                 self.cancel()
                 self.ui.quit()
@@ -230,6 +232,7 @@ def main():
     commands.add_parser("lang", help="set or cycle the language").add_argument(
         "value", nargs="?", choices=["fa", "en", "auto"])
     commands.add_parser("quit", help="stop the daemon")
+    commands.add_parser("reset-position", help="put the overlay back at the bottom center")
     commands.add_parser("doctor", help="test microphone, recognition and typing tools")
     files = commands.add_parser("transcribe", help="video / audio files to .txt")
     files.add_argument("files", nargs="+")
